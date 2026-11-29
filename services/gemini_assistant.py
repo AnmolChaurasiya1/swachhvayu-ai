@@ -10,12 +10,26 @@ load_dotenv()
 
 
 def generate_ai_response(question, air_data, family, city):
+
+    # Load API configuration
     api_key = os.getenv("GEMINI_API_KEY")
     model = os.getenv("GEMINI_MODEL", "gemini-3.8-flash")
 
-    if not api_key or api_key == "PASTE_YOUR_ACTUAL_KEY_HERE":
-        raise ValueError("Please configure your Gemini API key in .env")
+    # Streamlit Cloud secrets fallback
+    if not api_key:
+        try:
+            import streamlit as st
+            api_key = st.secrets.get("GEMINI_API_KEY")
+            model = st.secrets.get("GEMINI_MODEL", model)
+        except Exception:
+            pass
 
+    if not api_key:
+        raise ValueError(
+            "Gemini API key missing. Configure GEMINI_API_KEY in .env or Streamlit Secrets."
+        )
+
+    # AI prompt
     prompt = f"""
 You are SwachhVayu AI, an intelligent urban air quality assistant.
 
@@ -50,7 +64,9 @@ Do not claim that indoor plants replace air filtration.
 
     print(f"2. Sending request to {model}...", flush=True)
 
+    # Retry Gemini request three times
     for attempt in range(1, 4):
+
         try:
             print(f"Gemini attempt {attempt}/3...", flush=True)
 
@@ -73,6 +89,7 @@ Do not claim that indoor plants replace air filtration.
             raise ValueError("Gemini returned an empty response.")
 
         except Exception as error:
+
             print(
                 f"Gemini attempt {attempt} failed: {repr(error)}",
                 flush=True
@@ -80,12 +97,15 @@ Do not claim that indoor plants replace air filtration.
 
             if attempt < 3:
                 wait_time = attempt * 5
+
                 print(
                     f"Retrying in {wait_time} seconds...",
                     flush=True
                 )
+
                 time.sleep(wait_time)
 
+    # Local fallback if Gemini is unavailable
     print("Gemini unavailable. Using local fallback.", flush=True)
 
     aqi = air_data.get("aqi")
@@ -93,25 +113,46 @@ Do not claim that indoor plants replace air filtration.
 
     if aqi is None:
         air_status = "Current AQI is unavailable."
-        outdoor_advice = "Check local air-quality advisories before outdoor activities."
+        outdoor_advice = (
+            "Check local air-quality advisories before outdoor activities."
+        )
+
     elif aqi <= 50:
         air_status = "Air quality is Good."
-        outdoor_advice = "Normal outdoor activities are generally reasonable."
+        outdoor_advice = (
+            "Normal outdoor activities are generally reasonable."
+        )
+
     elif aqi <= 100:
         air_status = "Air quality is Moderate."
-        outdoor_advice = "Sensitive individuals should monitor symptoms and local advisories."
+        outdoor_advice = (
+            "Sensitive individuals should monitor symptoms and local advisories."
+        )
+
     elif aqi <= 150:
         air_status = "Air quality is Unhealthy for Sensitive Groups."
-        outdoor_advice = "Children and sensitive individuals should reduce prolonged outdoor exertion."
+        outdoor_advice = (
+            "Children and sensitive individuals should reduce prolonged outdoor exertion."
+        )
+
     elif aqi <= 200:
         air_status = "Air quality is Unhealthy."
-        outdoor_advice = "Reduce outdoor exertion and consider moving activities indoors."
+        outdoor_advice = (
+            "Reduce outdoor exertion and consider moving activities indoors."
+        )
+
     elif aqi <= 300:
         air_status = "Air quality is Very Unhealthy."
-        outdoor_advice = "Avoid outdoor exercise and minimize unnecessary outdoor exposure."
+        outdoor_advice = (
+            "Avoid outdoor exercise and minimize unnecessary outdoor exposure."
+        )
+
     else:
         air_status = "Air quality is Hazardous."
-        outdoor_advice = "Stay indoors where possible, use effective particle filtration, and follow official health advisories."
+        outdoor_advice = (
+            "Stay indoors where possible, use effective particle filtration, "
+            "and follow official health advisories."
+        )
 
     return f"""
 # SwachhVayu AI — Clean Air Guidance
@@ -120,7 +161,7 @@ Do not claim that indoor plants replace air filtration.
 
 **Current air quality:** {air_status}
 
-**AQI:** {aqi if aqi is not None else "Unavailable"}
+**US AQI:** {aqi if aqi is not None else "Unavailable"}
 
 **PM2.5:** {pm25 if pm25 is not None else "Unavailable"}
 
@@ -135,7 +176,7 @@ Do not claim that indoor plants replace air filtration.
 
 ### Afternoon
 - {outdoor_advice}
-- Prefer public transport, walking when conditions are suitable, or shared rides.
+- Prefer public transport or shared rides where practical.
 - Avoid unnecessary vehicle idling.
 
 ### Evening
@@ -170,5 +211,3 @@ Family profile:
 
 For a more personalized AI-generated answer, try again when the Gemini service is available.
 """
-
-
